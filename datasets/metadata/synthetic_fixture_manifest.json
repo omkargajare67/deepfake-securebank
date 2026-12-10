@@ -1,0 +1,79 @@
+{
+  "manifest_version": "1.0.0",
+  "created_at": "2026-10-27T00:00:00Z",
+  "description": "Synthetic metadata fixture demonstrating schema structure with zero real biometric data.",
+  "samples": [
+    {
+      "sample_id": "synth_vid_001_real",
+      "dataset_id": "synthetic_bench",
+      "relative_path": "datasets/raw/video/synth_001.mp4",
+      "modality": "video",
+      "file_size_bytes": 1048576,
+      "sha256_hash": "39f60f6064fbaaa448373b5cf28a6fcf7c5a0438b4d8f8e0e6471e3532c2865c",
+      "label": "genuine",
+      "group_id": "subject_01",
+      "manipulation_type": null,
+      "split": "train",
+      "duration_seconds": 10.0,
+      "media_metadata": {
+        "fps": 30.0,
+        "resolution": "1920x1080",
+        "codec": "h264"
+      }
+    },
+    {
+      "sample_id": "synth_vid_001_fake",
+      "dataset_id": "synthetic_bench",
+      "relative_path": "datasets/raw/video/synth_001_swap.mp4",
+      "modality": "video",
+      "file_size_bytes": 1052000,
+      "sha256_hash": "b428d09aa15a519e91845bbfe85be678f2444b79144d9f67a224a9e436f56bc2",
+      "label": "manipulated",
+      "group_id": "subject_01",
+      "manipulation_type": "deepfakes_faceswap",
+      "split": "train",
+      "duration_seconds": 10.0,
+      "media_metadata": {
+        "fps": 30.0,
+        "resolution": "1920x1080",
+        "codec": "h264"
+      }
+    },
+    {
+      "sample_id": "synth_vid_002_real",
+      "dataset_id": "synthetic_bench",
+      "relative_path": "datasets/raw/video/synth_002.mp4",
+      "modality": "video",
+      "file_size_bytes": 2097152,
+      "sha256_hash": "0f3531b46a2a07c3be1bc9e4726bf1f57917e750ca1b7c1969a5316dbfc67144",
+      "label": "genuine",
+      "group_id": "subject_02",
+      "manipulation_type": null,
+      "split": "val",
+      "duration_seconds": 15.0,
+      "media_metadata": {
+        "fps": 30.0,
+        "resolution": "1920x1080",
+        "codec": "h264"
+      }
+    },
+    {
+      "sample_id": "synth_vid_003_real",
+      "dataset_id": "synthetic_bench",
+      "relative_path": "datasets/raw/video/synth_003.mp4",
+      "modality": "video",
+      "file_size_bytes": 1572864,
+      "sha256_hash": "c944ebadfd66ff6d14873752e85ab568f6bfdfd88f635c0fb70cb5c3453b3186",
+      "label": "genuine",
+      "group_id": "subject_03",
+      "manipulation_type": null,
+      "split": "test",
+      "duration_seconds": 12.0,
+      "media_metadata": {
+        "fps": 30.0,
+        "resolution": "1920x1080",
+        "codec": "h264"
+      }
+    }
+  ]
+}

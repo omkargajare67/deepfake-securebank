@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeepFakeSecureBank_SampleMetadata",
+  "description": "Schema for individual forensic media samples in DeepFake SecureBank.",
+  "type": "object",
+  "required": [
+    "sample_id",
+    "dataset_id",
+    "relative_path",
+    "modality",
+    "file_size_bytes",
+    "sha256_hash",
+    "label",
+    "group_id"
+  ],
+  "properties": {
+    "sample_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\\\]+$"
+    },
+    "modality": {
+      "type": "string",
+      "enum": ["video", "audio", "multimodal", "image", "other"]
+    },
+    "file_size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sha256_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "label": {
+      "type": "string",
+      "enum": ["genuine", "manipulated", "unknown"]
+    },
+    "manipulation_type": {
+      "type": ["string", "null"]
+    },
+    "group_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split": {
+      "type": ["string", "null"],
+      "enum": ["train", "val", "test", null]
+    },
+    "duration_seconds": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "media_metadata": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

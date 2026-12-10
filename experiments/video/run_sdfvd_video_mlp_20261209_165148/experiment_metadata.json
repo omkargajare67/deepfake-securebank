@@ -1,0 +1,17 @@
+{
+  "dataset_id": "sdfvd_video",
+  "model_architecture": "mlp",
+  "num_frames": 16,
+  "target_width": 112,
+  "target_height": 112,
+  "random_seed": 42,
+  "learning_rate": 0.05,
+  "max_iter": 100,
+  "l2_regularization": 1.0,
+  "early_stopping": true,
+  "batch_size": 16,
+  "decision_threshold": 0.5,
+  "model_version": "1.0.0",
+  "is_synthetic": false,
+  "dry_run": false
+}

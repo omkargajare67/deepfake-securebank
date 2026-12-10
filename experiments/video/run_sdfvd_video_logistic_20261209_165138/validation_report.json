@@ -1,0 +1,26 @@
+{
+  "total_samples": 16,
+  "num_genuine": 8,
+  "num_manipulated": 8,
+  "accuracy": 0.5625,
+  "precision": 0.6,
+  "recall": 0.375,
+  "specificity": 0.75,
+  "f1_score": 0.46154,
+  "false_positive_rate": 0.25,
+  "false_negative_rate": 0.625,
+  "roc_auc": 0.625,
+  "confusion_matrix": [
+    [
+      6,
+      2
+    ],
+    [
+      5,
+      3
+    ]
+  ],
+  "decision_threshold": 0.5,
+  "split_name": "validation",
+  "notes": []
+}

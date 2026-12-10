@@ -1,0 +1,168 @@
+{
+  "experiment_id": "audio_baseline_hf_deepfake_audio_logistic_20261209_170642",
+  "status": "SUCCEEDED",
+  "model_version": "1.0.0",
+  "dataset_id": "hf_deepfake_audio",
+  "dataset_manifest": "D:\\EDI\\datasets\\manifests\\hf_deepfake_audio_manifest.json",
+  "dataset_hash": "4032dbaf785a96f533112dfb4fb6ddcbc5c00cb7f70ec6285a446060319e4adb",
+  "training_config": {
+    "dataset_id": "hf_deepfake_audio",
+    "manifest_path": "D:\\EDI\\datasets\\manifests\\hf_deepfake_audio_manifest.json",
+    "model_architecture": "logistic",
+    "feature_config": {
+      "feature_type": "lfcc",
+      "sample_rate": 16000,
+      "frame_length_ms": 25.0,
+      "hop_length_ms": 10.0,
+      "n_fft": 512,
+      "n_filters": 40,
+      "n_ceps": 20,
+      "f_min": 0.0,
+      "f_max": 8000.0,
+      "pre_emphasis": 0.97,
+      "use_deltas": true,
+      "normalize_amplitude": true,
+      "normalize_features": false,
+      "use_vad": false,
+      "reject_silent": false,
+      "max_duration_seconds": 30.0,
+      "random_seed": 42
+    },
+    "random_seed": 42,
+    "max_iter": 500,
+    "n_estimators": 100,
+    "max_depth": 10,
+    "l2_regularization": 1.0,
+    "learning_rate": 0.05,
+    "batch_size": 16,
+    "threshold_selection_method": "default",
+    "decision_threshold": 0.5,
+    "model_version": "1.0.0",
+    "experiment_name": "audio_baseline",
+    "is_synthetic": false,
+    "dry_run": false,
+    "overwrite_existing": true
+  },
+  "feature_config": {
+    "feature_type": "lfcc",
+    "sample_rate": 16000,
+    "frame_length_ms": 25.0,
+    "hop_length_ms": 10.0,
+    "n_fft": 512,
+    "n_filters": 40,
+    "n_ceps": 20,
+    "f_min": 0.0,
+    "f_max": 8000.0,
+    "pre_emphasis": 0.97,
+    "use_deltas": true,
+    "normalize_amplitude": true,
+    "normalize_features": false,
+    "use_vad": false,
+    "reject_silent": false,
+    "max_duration_seconds": 30.0,
+    "random_seed": 42
+  },
+  "random_seed": 42,
+  "start_time_utc": "2026-12-09T17:06:42.599854+00:00",
+  "end_time_utc": "2026-12-09T17:08:43.755905+00:00",
+  "training_duration_seconds": 121.1453,
+  "threshold": 0.5,
+  "artifact_location": "D:\\EDI\\models\\audio\\v_1.0.0_logistic",
+  "artifact_checksum": "e03d5aa776a38adf51d882d315186f6cb27330c5ca076e62b577e58255c630f2",
+  "is_synthetic": false,
+  "evaluation_metrics": {
+    "train": {
+      "total_samples": 1317,
+      "num_genuine": 627,
+      "num_spoof": 690,
+      "accuracy": 0.996963,
+      "precision": 0.994236,
+      "recall": 1.0,
+      "specificity": 0.99362,
+      "f1_score": 0.99711,
+      "false_acceptance_rate": 0.0,
+      "false_rejection_rate": 0.00638,
+      "roc_auc": 0.999995,
+      "eer": 0.002247,
+      "eer_threshold": 0.699183,
+      "confusion_matrix": [
+        [
+          623,
+          4
+        ],
+        [
+          0,
+          690
+        ]
+      ],
+      "decision_threshold": 0.5,
+      "split_name": "train",
+      "dataset_id": "hf_deepfake_audio",
+      "is_synthetic": false,
+      "is_calibrated": false,
+      "notes": []
+    },
+    "validation": {
+      "total_samples": 342,
+      "num_genuine": 247,
+      "num_spoof": 95,
+      "accuracy": 0.979532,
+      "precision": 0.931373,
+      "recall": 1.0,
+      "specificity": 0.97166,
+      "f1_score": 0.964467,
+      "false_acceptance_rate": 0.0,
+      "false_rejection_rate": 0.02834,
+      "roc_auc": 0.99902,
+      "eer": 0.020648,
+      "eer_threshold": 0.877785,
+      "confusion_matrix": [
+        [
+          240,
+          7
+        ],
+        [
+          0,
+          95
+        ]
+      ],
+      "decision_threshold": 0.5,
+      "split_name": "validation",
+      "dataset_id": "hf_deepfake_audio",
+      "is_synthetic": false,
+      "is_calibrated": false,
+      "notes": []
+    },
+    "test": {
+      "total_samples": 207,
+      "num_genuine": 59,
+      "num_spoof": 148,
+      "accuracy": 0.990338,
+      "precision": 0.993243,
+      "recall": 0.993243,
+      "specificity": 0.983051,
+      "f1_score": 0.993243,
+      "false_acceptance_rate": 0.006757,
+      "false_rejection_rate": 0.016949,
+      "roc_auc": 0.999885,
+      "eer": 0.003378,
+      "eer_threshold": 0.73368,
+      "confusion_matrix": [
+        [
+          58,
+          1
+        ],
+        [
+          1,
+          147
+        ]
+      ],
+      "decision_threshold": 0.5,
+      "split_name": "test_held_out",
+      "dataset_id": "hf_deepfake_audio",
+      "is_synthetic": false,
+      "is_calibrated": false,
+      "notes": []
+    }
+  }
+}

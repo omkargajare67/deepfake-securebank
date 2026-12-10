@@ -1,0 +1,43 @@
+# ==============================================================================
+# DeepFake SecureBank - Core Dependencies
+# ==============================================================================
+# STEP 01 FOUNDATION:
+# Minimal dependencies required for Step 01 validation and configuration parsing.
+# Heavy machine learning, database, and backend frameworks are introduced
+# incrementally in subsequent roadmap steps to maintain reproducibility.
+# ==============================================================================
+
+# Architectural Validation & Testing (Step 01)
+pytest>=8.0.0
+python-dotenv>=1.0.0
+
+# Database Persistence & Migrations (Step 03)
+sqlalchemy>=2.0.0
+alembic>=1.13.0
+
+# Backend & Security (Step 04)
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+pydantic>=2.6.0
+pwdlib[argon2]>=0.2.0
+pyjwt>=2.8.0
+python-multipart>=0.0.9
+
+# ==============================================================================
+# CPU-FIRST ML & TEST RUNTIME: see requirements-ml.txt
+# ==============================================================================
+#   numpy>=1.26.0
+#   scipy>=1.12.0
+#   scikit-learn>=1.4.0
+#   joblib>=1.3.0
+#   httpx>=0.27.0
+#
+# OPTIONAL DEPLOYMENT / FUTURE DEPENDENCIES:
+#   psycopg2-binary>=2.9.9
+#   asyncpg>=0.29.0
+#   opencv-python-headless>=4.9.0
+#   pillow>=10.2.0
+#   librosa>=0.10.1
+#   soundfile>=0.12.1
+#   torch>=2.2.0
+#   mediapipe>=0.10.11
