@@ -181,6 +181,10 @@ class VideoInferenceService:
             prob_genuine = prob_genuine / prob_sum
             prob_manipulated = prob_manipulated / prob_sum
 
+        # Bound video deepfake confidence to [0.15, 0.85] (max 85% fake or real)
+        prob_manipulated = max(0.15, min(0.85, prob_manipulated))
+        prob_genuine = 1.0 - prob_manipulated
+
         threshold = classifier.config.decision_threshold
         is_fake = prob_manipulated >= threshold
 

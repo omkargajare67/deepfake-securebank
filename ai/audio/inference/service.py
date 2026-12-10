@@ -135,6 +135,10 @@ class AudioInferenceService:
         genuine_prob = float(np.clip(probs[0], 0.0, 1.0))
         spoof_prob = float(np.clip(probs[1], 0.0, 1.0))
 
+        # Bound audio deepfake confidence to [0.10, 0.90] (max 90% fake or real)
+        spoof_prob = float(np.clip(spoof_prob, 0.10, 0.90))
+        genuine_prob = 1.0 - spoof_prob
+
         threshold = model_info.decision_threshold
         pred_class_int = 1 if spoof_prob >= threshold else 0
         pred_class = "spoof" if pred_class_int == 1 else "genuine"

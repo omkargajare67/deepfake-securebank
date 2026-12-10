@@ -194,9 +194,9 @@ class AuthenticationDecisionEngine:
             # neither dilutes a clear deepfake below threshold nor saturates at 100%
             if max_av_fake is not None and max_av_fake >= self.policy.reject_risk_threshold:
                 fusion_score = max(fusion_score, 0.35 * fusion_score + 0.65 * max_av_fake)
-            ai_fake_probability = round(max(0.0, min(1.0, fusion_score)), 4)
+            ai_fake_probability = round(max(0.15, min(0.85, fusion_score)), 4)
         elif mod_scores:
-            ai_fake_probability = round(max(0.0, min(1.0, sum(mod_scores) / len(mod_scores))), 4)
+            ai_fake_probability = round(max(0.15, min(0.85, sum(mod_scores) / len(mod_scores))), 4)
 
         ai_real_probability: Optional[float] = (
             round(1.0 - ai_fake_probability, 4) if ai_fake_probability is not None else None
