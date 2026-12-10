@@ -54,9 +54,11 @@ class BehaviourEvent:
     Never stores keystrokes, passwords, OTPs, form contents, or raw media payloads.
     """
 
-    event_category: str  # e.g., "session_lifecycle", "media_upload", "analysis", "security_audit"
-    outcome: str         # e.g., "success", "failure", "pending", "completed"
+    event_category: str  # e.g., "session_lifecycle", "media_upload", "analysis", "security_audit", "navigation", "focus_visibility", "liveness_challenge"
+    outcome: str         # e.g., "success", "failure", "pending", "completed", "interrupted"
     timestamp: Optional[datetime]
+    event_action: str = ""
+    duration_ms: Optional[float] = None
 
 
 @dataclass
@@ -74,6 +76,16 @@ class BehaviourFeatures:
     failure_ratio: float
     media_upload_count: int
     failed_media_count: int
+    median_interval_seconds: float = 0.0
+    rapid_action_count: int = 0
+    repeated_action_count: int = 0
+    upload_retry_count: int = 0
+    verification_retry_count: int = 0
+    focus_change_count: int = 0
+    total_inactive_seconds: float = 0.0
+    session_interruption_count: int = 0
+    challenge_request_count: int = 0
+    evidence_coverage: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -110,6 +122,9 @@ class BehaviourAssessment:
     features_summary: Optional[Dict[str, Any]] = None
     notes: List[str] = field(default_factory=list)
     execution_time_ms: float = 0.0
+    risk_level: str = "INCONCLUSIVE"
+    risk_indicators: List[Dict[str, Any]] = field(default_factory=list)
+    evidence_coverage: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)

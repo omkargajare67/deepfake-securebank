@@ -17,6 +17,9 @@ from backend.schemas.behaviour import (
     BehaviourAnalysisRequest,
     BehaviourAnalysisResponse,
     BehaviourCapabilitiesResponse,
+    BehaviourEventsAckData,
+    BehaviourEventsAckResponse,
+    BehaviourEventsBatchRequest,
 )
 from backend.security.dependencies import get_current_active_user
 from backend.security.rate_limit import rate_limit_inference
@@ -42,6 +45,36 @@ def get_behaviour_capabilities() -> BehaviourCapabilitiesResponse:
         success=True,
         data=svc.get_capabilities(),
         message="Behavioural analysis capabilities retrieved successfully.",
+        request_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/behaviour/events",
+    response_model=BehaviourEventsAckResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit_inference)],
+    summary="Record sanitized session behavioural interaction events",
+    description="Accepts bounded, non-PII navigation/focus/retry metadata for server-side behavioural analysis.",
+)
+def record_behaviour_events(
+    session_id: uuid.UUID,
+    payload: BehaviourEventsBatchRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> BehaviourEventsAckResponse:
+    """Persist a bounded batch of sanitized behavioural events for an authorized session."""
+    svc = BehaviourBackendService()
+    ack = svc.record_session_events(
+        db=db,
+        session_id=session_id,
+        current_user=current_user,
+        payload=payload,
+    )
+    return BehaviourEventsAckResponse(
+        success=True,
+        data=BehaviourEventsAckData(**ack),
+        message="Behavioural interaction events recorded.",
         request_id=get_correlation_id(),
     )
 

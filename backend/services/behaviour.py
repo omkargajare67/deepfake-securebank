@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from sqlalchemy import select
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 from ai.behaviour.schemas import BehaviourConfig, BehaviourEvent
 from ai.behaviour.scorer import BehaviourScorer
 from ai.behaviour.service import BehaviourSignalService
-from backend.core.exceptions import EntityNotFoundError, PermissionDeniedError
+from backend.core.exceptions import AppException, EntityNotFoundError, PermissionDeniedError
 from backend.database.models.analysis_result import AnalysisResult, AnalysisStatus, AnalysisType
 from backend.database.models.audit_log import AuditLog
 from backend.database.models.media_asset import MediaAsset
@@ -22,6 +23,7 @@ from backend.schemas.behaviour import (
     BEHAVIOUR_DISCLAIMER,
     BehaviourAnalysisRequest,
     BehaviourCapabilitiesData,
+    BehaviourEventsBatchRequest,
     BehaviourPredictionData,
 )
 from backend.security.audit import record_auth_audit_event
@@ -49,6 +51,9 @@ def serialize_behaviour_analysis_to_data(analysis: AnalysisResult) -> BehaviourP
         analysis_status=analysis.status.value,
         execution_time_ms=details.get("execution_time_ms"),
         created_at=analysis.created_at,
+        risk_level=details.get("risk_level", "INCONCLUSIVE"),
+        risk_indicators=list(details.get("risk_indicators") or []),
+        evidence_coverage=float(details.get("evidence_coverage", 0.0)),
         disclaimer=BEHAVIOUR_DISCLAIMER,
         details=details.get("features_summary"),
     )
@@ -130,7 +135,7 @@ class BehaviourBackendService:
                 )
             )
 
-        # 4. Session-scoped AuditLog events (timestamps & outcomes only; never details_json)
+        # 4. Session-scoped AuditLog events (including telemetry batches & challenge lifecycle)
         audit_rows = db.execute(
             select(AuditLog)
             .where(AuditLog.resource_reference == str(session.id))
@@ -138,15 +143,113 @@ class BehaviourBackendService:
             .limit(max_events)
         ).scalars().all()
         for al in audit_rows:
-            events.append(
-                BehaviourEvent(
-                    event_category="security_audit",
-                    outcome=al.outcome,
-                    timestamp=al.timestamp,
+            if al.event_type == "BEHAVIOUR_TELEMETRY_BATCH" and isinstance(al.details_json, dict):
+                for item in al.details_json.get("events", []):
+                    try:
+                        ts_val = datetime.fromisoformat(item["timestamp"])
+                    except Exception:
+                        continue
+                    events.append(
+                        BehaviourEvent(
+                            event_category=str(item.get("event_category", "navigation")),
+                            event_action=str(item.get("event_action", "")),
+                            outcome=str(item.get("outcome", "success")),
+                            timestamp=ts_val,
+                            duration_ms=item.get("duration_ms"),
+                        )
+                    )
+            else:
+                events.append(
+                    BehaviourEvent(
+                        event_category="security_audit",
+                        outcome=al.outcome,
+                        timestamp=al.timestamp,
+                    )
                 )
+
+        # 5. Liveness challenge events bound to this session (without modifying liveness logic)
+        challenge_rows = db.execute(
+            select(AuditLog)
+            .where(
+                AuditLog.event_type.in_(["LIVENESS_CHALLENGE_ISSUED", "LIVENESS_CHALLENGE_CONSUMED"]),
             )
+            .order_by(AuditLog.timestamp.asc())
+            .limit(max_events)
+        ).scalars().all()
+        for ch_row in challenge_rows:
+            if isinstance(ch_row.details_json, dict) and ch_row.details_json.get("session_id") == str(session.id):
+                events.append(
+                    BehaviourEvent(
+                        event_category="liveness_challenge",
+                        event_action="issued" if ch_row.event_type == "LIVENESS_CHALLENGE_ISSUED" else "consumed",
+                        outcome=ch_row.outcome,
+                        timestamp=ch_row.timestamp,
+                    )
+                )
 
         return events[:max_events]
+
+    def record_session_events(
+        self,
+        db: Session,
+        session_id: uuid.UUID,
+        current_user: User,
+        payload: BehaviourEventsBatchRequest,
+    ) -> dict:
+        """Validate and persist a bounded batch of sanitized interaction events."""
+        session = db.execute(
+            select(VerificationSession).where(VerificationSession.id == session_id)
+        ).scalar_one_or_none()
+        if not session:
+            raise EntityNotFoundError(f"Verification session '{session_id}' not found.")
+
+        is_owner = session.user_id == current_user.id
+        is_privileged = current_user.role in (UserRole.ADMIN, UserRole.OFFICER, UserRole.AUDITOR)
+        if not is_owner and not is_privileged:
+            raise PermissionDeniedError("Access forbidden: you do not have permission to record events for this session.")
+
+        now_utc = datetime.now(timezone.utc)
+        max_future = now_utc + timedelta(seconds=60)
+        accepted = []
+        ignored = 0
+        seen = set()
+
+        for ev in payload.events:
+            ts = ev.timestamp.replace(tzinfo=timezone.utc) if ev.timestamp.tzinfo is None else ev.timestamp.astimezone(timezone.utc)
+            if ts > max_future:
+                raise AppException(
+                    message="Event timestamp cannot be in the future.",
+                    code="INVALID_EVENT_TIMESTAMP",
+                    status_code=422,
+                )
+            key = (ev.event_category, ev.event_action, ev.outcome, ts.isoformat())
+            if key in seen:
+                ignored += 1
+                continue
+            seen.add(key)
+            accepted.append(
+                {
+                    "event_category": ev.event_category,
+                    "event_action": ev.event_action,
+                    "outcome": ev.outcome,
+                    "timestamp": ts.isoformat(),
+                    "duration_ms": ev.duration_ms,
+                }
+            )
+
+        record_auth_audit_event(
+            db=db,
+            event_type="BEHAVIOUR_TELEMETRY_BATCH",
+            outcome="success",
+            actor_user_id=current_user.id,
+            resource_reference=str(session.id),
+            details={"session_id": str(session.id), "events": accepted},
+        )
+        return {
+            "session_id": session.id,
+            "accepted_count": len(accepted),
+            "ignored_count": ignored,
+        }
 
     def analyze_session(
         self,
@@ -201,6 +304,9 @@ class BehaviourBackendService:
             "features_summary": assessment.features_summary,
             "notes": assessment.notes,
             "execution_time_ms": assessment.execution_time_ms,
+            "risk_level": assessment.risk_level,
+            "risk_indicators": assessment.risk_indicators,
+            "evidence_coverage": assessment.evidence_coverage,
         }
 
         analysis = AnalysisResult(

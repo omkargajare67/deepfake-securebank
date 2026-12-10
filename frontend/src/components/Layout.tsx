@@ -48,14 +48,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="experimental-banner" role="note">
-        <strong>Experimental AI Notice</strong>
-        <span>
-          Deepfake, liveness, and fusion signals in DeepFake SecureBank are experimental and uncalibrated.
-          Automated approval and rejection are disabled; human review or step-up verification is required.
-        </span>
-      </div>
-
       <main id="main-content" className="main-content">
         {children}
       </main>

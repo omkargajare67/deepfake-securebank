@@ -17,6 +17,8 @@ from backend.schemas.liveness import (
     LivenessAnalysisRequest,
     LivenessAnalysisResponse,
     LivenessCapabilitiesResponse,
+    LivenessChallengeData,
+    LivenessChallengeResponse,
 )
 from backend.security.dependencies import get_current_active_user
 from backend.security.rate_limit import rate_limit_inference
@@ -42,6 +44,30 @@ def get_liveness_capabilities() -> LivenessCapabilitiesResponse:
         success=True,
         data=svc.get_capabilities(),
         message="Facial liveness capabilities retrieved successfully.",
+        request_id=get_correlation_id(),
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/liveness-challenge",
+    response_model=LivenessChallengeResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_inference)],
+    summary="Generate randomized active liveness challenge",
+    description="Issues a single-use, expiring, session-bound active liveness challenge instruction.",
+)
+def create_liveness_challenge(
+    session_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> LivenessChallengeResponse:
+    """Create a randomized active liveness challenge for an authorized session."""
+    svc = LivenessBackendService()
+    data = svc.create_challenge(db=db, session_id=session_id, current_user=current_user)
+    return LivenessChallengeResponse(
+        success=True,
+        data=LivenessChallengeData(**data),
+        message="Active liveness challenge generated.",
         request_id=get_correlation_id(),
     )
 

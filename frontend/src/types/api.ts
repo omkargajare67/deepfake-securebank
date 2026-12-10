@@ -180,7 +180,41 @@ export interface SessionAnalysisSummary {
   model_loaded?: boolean | null;
   preprocessing_succeeded?: boolean | null;
   inference_completed?: boolean | null;
+  face_detected?: boolean | null;
+  quality_status?: string | null;
+  challenge_type?: string | null;
+  challenge_completed?: boolean | null;
+  presentation_attack_suspected?: boolean | null;
+  risk_level?: string | null;
+  evidence_coverage?: number | null;
+  events_analyzed?: number | null;
   created_at: string;
+}
+
+export interface BehaviourEventPayload {
+  event_category: "navigation" | "focus_visibility" | "media_upload" | "analysis";
+  event_action:
+    | "step_navigate"
+    | "tab_hidden"
+    | "tab_visible"
+    | "window_blur"
+    | "window_focus"
+    | "inactive_period"
+    | "upload_retry"
+    | "analysis_retry";
+  outcome: "success" | "failure" | "interrupted";
+  timestamp: string;
+  duration_ms?: number;
+}
+
+export interface LivenessChallengeData {
+  challenge_id: string;
+  session_id: string;
+  challenge_type: string;
+  instruction: string;
+  expires_at: string;
+  ttl_seconds: number;
+  is_experimental: boolean;
 }
 
 export interface SessionHistoryData {

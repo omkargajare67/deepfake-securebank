@@ -3,7 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import { apiClient, ApiError, isAbortError } from "../api/client";
 import { StatusBadge } from "../components/StatusBadge";
 import type {
+  BehaviourEventPayload,
   DecisionData,
+  LivenessChallengeData,
   MediaAssetItem,
   MediaCapabilities,
   SessionAnalysisSummary,
@@ -42,6 +44,8 @@ export function SessionWorkflowPage() {
 
   const [mediaType, setMediaType] = useState<"video" | "audio">("video");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [livenessChallenge, setLivenessChallenge] = useState<LivenessChallengeData | null>(null);
+  const [behaviourEventsBuffer, setBehaviourEventsBuffer] = useState<BehaviourEventPayload[]>([]);
   const [uploading, setUploading] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [stepUpAvailable, setStepUpAvailable] = useState(false);
@@ -89,12 +93,42 @@ export function SessionWorkflowPage() {
     setLatestDecision(null);
     setStatusMessage(null);
     setSelectedFile(null);
+    setLivenessChallenge(null);
     const controller = new AbortController();
     loadState(controller.signal);
     return () => {
       controller.abort();
     };
   }, [loadState]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const pushEvent = (action: BehaviourEventPayload["event_action"], outcome: BehaviourEventPayload["outcome"]) => {
+      setBehaviourEventsBuffer((prev) => [
+        ...prev.slice(-39),
+        {
+          event_category: "focus_visibility",
+          event_action: action,
+          outcome,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+    };
+    const onVisibility = () => {
+      pushEvent(document.hidden ? "tab_hidden" : "tab_visible", document.hidden ? "interrupted" : "success");
+    };
+    const onBlur = () => pushEvent("window_blur", "interrupted");
+    const onFocus = () => pushEvent("window_focus", "success");
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [sessionId]);
 
   const validateFile = (file: File, type: "video" | "audio"): string | null => {
     if (!capabilities) return "Media capabilities not loaded yet.";
@@ -137,6 +171,7 @@ export function SessionWorkflowPage() {
     try {
       await apiClient.uploadMedia(mediaType, sessionId, selectedFile);
       setSelectedFile(null);
+    setLivenessChallenge(null);
       setStatusMessage(`${mediaType.toUpperCase()} uploaded and validated by backend.`);
       await loadState();
     } catch (err) {
@@ -266,7 +301,13 @@ export function SessionWorkflowPage() {
       disabled: !videoAsset || Boolean(busyAction),
       analysis: livenessAnalysis,
       ready: Boolean(videoAsset),
-      onRun: () => videoAsset && runAction("Liveness Analysis", () => apiClient.runLivenessAnalysis(videoAsset.id)),
+      onRun: () =>
+        videoAsset &&
+        runAction("Liveness Analysis", async () => {
+          const cid = livenessChallenge?.challenge_id;
+          setLivenessChallenge(null);
+          return apiClient.runLivenessAnalysis(videoAsset.id, cid);
+        }),
     },
     {
       key: "behaviour",
@@ -277,7 +318,20 @@ export function SessionWorkflowPage() {
       disabled: !sessionId || Boolean(busyAction),
       analysis: behaviourAnalysis,
       ready: Boolean(sessionId),
-      onRun: () => sessionId && runAction("Behaviour Analysis", () => apiClient.runBehaviourAnalysis(sessionId)),
+      onRun: () =>
+        sessionId &&
+        runAction("Behaviour Analysis", async () => {
+          if (behaviourEventsBuffer.length > 0) {
+            const batch = behaviourEventsBuffer.slice(0, 50);
+            setBehaviourEventsBuffer([]);
+            try {
+              await apiClient.recordBehaviourEvents(sessionId, batch);
+            } catch {
+              // Non-fatal: server still analyzes authoritative backend events
+            }
+          }
+          return apiClient.runBehaviourAnalysis(sessionId);
+        }),
     },
     {
       key: "multimodal",
@@ -457,6 +511,59 @@ export function SessionWorkflowPage() {
                         ? "Calibrated"
                         : "Experimental / Uncalibrated (Not a probability)"}
                     </div>
+                    {mod.key === "liveness" && (
+                      <div style={{ marginTop: "0.35rem", fontSize: "0.85rem" }}>
+                        <div>
+                          Liveness:{" "}
+                          <strong>
+                            {mod.analysis.error_code === "MODEL_NOT_AVAILABLE"
+                              ? "MODEL UNAVAILABLE"
+                              : mod.analysis.status === "failed"
+                                ? "FAILED"
+                                : mod.analysis.predicted_class === "SPOOF"
+                                  ? "SUSPECTED SPOOF"
+                                  : mod.analysis.predicted_class === "LIVE"
+                                    ? "LIVE (experimental)"
+                                    : mod.analysis.predicted_class || "INCONCLUSIVE"}
+                          </strong>{" "}
+                          · Face:{" "}
+                          {mod.analysis.face_detected === true
+                            ? `Detected (${mod.analysis.quality_status || "ok"})`
+                            : mod.analysis.face_detected === false
+                              ? `Not detected (${mod.analysis.quality_status || "unknown"})`
+                              : "N/A"}
+                        </div>
+                        {mod.analysis.challenge_type && (
+                          <div>
+                            Challenge ({mod.analysis.challenge_type}):{" "}
+                            <strong>
+                              {mod.analysis.challenge_completed ? "Completed" : "Incomplete"}
+                            </strong>
+                          </div>
+                        )}
+                        {mod.analysis.presentation_attack_suspected && (
+                          <div style={{ color: "#fca5a5", marginTop: "0.2rem" }}>
+                            Warning: Experimental presentation-attack cues detected.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {mod.key === "behaviour" && (
+                      <div style={{ marginTop: "0.35rem", fontSize: "0.85rem" }}>
+                        <div>
+                          Risk Level:{" "}
+                          <strong>{mod.analysis.risk_level || mod.analysis.predicted_class || "INCONCLUSIVE"}</strong>{" "}
+                          · Events: {mod.analysis.events_analyzed ?? 0} · Coverage:{" "}
+                          {typeof mod.analysis.evidence_coverage === "number"
+                            ? `${(mod.analysis.evidence_coverage * 100).toFixed(0)}%`
+                            : "N/A"}
+                        </div>
+                        <div className="muted" style={{ fontSize: "0.78rem" }}>
+                          Buffered focus events: {behaviourEventsBuffer.length} · Assessed:{" "}
+                          {new Date(mod.analysis.created_at).toLocaleTimeString()}
+                        </div>
+                      </div>
+                    )}
                     {mod.analysis.error_message && (
                       <div style={{ marginTop: "0.35rem", color: "#fca5a5" }}>
                         {mod.analysis.error_code ? `[${mod.analysis.error_code}] ` : ""}
@@ -466,6 +573,49 @@ export function SessionWorkflowPage() {
                   </div>
                 ) : (
                   <div className="module-meta">No persisted execution record yet.</div>
+                )}
+
+                {mod.key === "liveness" && sessionId && (
+                  <div style={{ marginBottom: "0.65rem" }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ width: "100%", marginBottom: livenessChallenge ? "0.45rem" : 0 }}
+                      disabled={Boolean(busyAction)}
+                      onClick={async () => {
+                        setError(null);
+                        setBusyAction("Liveness Challenge");
+                        try {
+                          const ch = await apiClient.createLivenessChallenge(sessionId);
+                          setLivenessChallenge(ch);
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : "Failed to generate liveness challenge.");
+                        } finally {
+                          setBusyAction(null);
+                        }
+                      }}
+                    >
+                      {busyAction === "Liveness Challenge" ? "Generating Challenge..." : "Generate Liveness Challenge"}
+                    </button>
+                    {livenessChallenge && (
+                      <div
+                        className="module-meta"
+                        style={{
+                          padding: "0.45rem 0.6rem",
+                          border: "1px solid rgba(139, 92, 246, 0.4)",
+                          borderRadius: "4px",
+                        }}
+                      >
+                        <div>
+                          <strong>Challenge ({livenessChallenge.challenge_type}):</strong>{" "}
+                          {livenessChallenge.instruction}
+                        </div>
+                        <div className="muted" style={{ fontSize: "0.78rem", marginTop: "0.15rem" }}>
+                          Expires: {new Date(livenessChallenge.expires_at).toLocaleTimeString()} · Single-use
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <button
@@ -601,6 +751,30 @@ export function SessionWorkflowPage() {
             <p style={{ margin: "0.5rem 0 0" }}>
               <strong>Reasons:</strong>{" "}
               {(activeDecision.decision_reasons ?? []).join(" ") || "None"}
+            </p>
+            <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+              Liveness Contribution:{" "}
+              {livenessAnalysis
+                ? livenessAnalysis.status === "failed"
+                  ? "Liveness: FAILED (never treated as LIVE)"
+                  : livenessAnalysis.predicted_class === "SPOOF"
+                    ? "Liveness: SUSPECTED SPOOF (review required)"
+                    : livenessAnalysis.predicted_class === "LIVE"
+                      ? "Liveness: LIVE (experimental)"
+                      : `Liveness: ${livenessAnalysis.predicted_class || "INCONCLUSIVE"}`
+                : "Liveness: MISSING (not treated as LIVE)"}
+            </p>
+            <p className="muted" style={{ margin: "0.35rem 0 0" }}>
+              Behavioural Contribution:{" "}
+              {behaviourAnalysis
+                ? behaviourAnalysis.status === "failed"
+                  ? "Behaviour: FAILED (never treated as NORMAL)"
+                  : ["ANOMALOUS", "ELEVATED_RISK", "HIGH_RISK"].includes(
+                        (behaviourAnalysis.risk_level || behaviourAnalysis.predicted_class || "").toUpperCase()
+                      )
+                    ? `Behaviour: ${behaviourAnalysis.risk_level || behaviourAnalysis.predicted_class} (risk indicator raised)`
+                    : `Behaviour: ${behaviourAnalysis.risk_level || behaviourAnalysis.predicted_class || "INCONCLUSIVE"} (experimental)`
+                : "Behaviour: MISSING (not treated as NORMAL)"}
             </p>
             <p className="muted" style={{ margin: "0.35rem 0 0" }}>
               Experimental: {String(activeDecision.is_experimental)} · Calibrated:{" "}

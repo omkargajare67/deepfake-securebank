@@ -69,6 +69,8 @@ datasets/raw/*
 !datasets/raw/.gitkeep
 datasets/processed/*
 !datasets/processed/.gitkeep
+datasets/video/raw/
+datasets/video/processed/
 *.tar.gz
 *.zip
 *.7z

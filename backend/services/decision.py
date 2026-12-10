@@ -220,7 +220,7 @@ class DecisionBackendService:
             if latest_mod_ts is not None and latest_mod_ts > fusion_item.created_at:
                 from backend.services.fusion import FusionBackendService
 
-                FusionBackendService().run_fusion(
+                FusionBackendService().analyze_session(
                     db=db,
                     session_id=session.id,
                     current_user=current_user,

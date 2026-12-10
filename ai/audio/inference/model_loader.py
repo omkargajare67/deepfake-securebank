@@ -50,6 +50,7 @@ class AudioModelArtifactInfo:
     decision_threshold: float
     feature_config: Dict[str, Any]
     saved_at_utc: Optional[str] = None
+    lifecycle_status: str = "EXPERIMENTAL"
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -345,10 +346,9 @@ def get_default_audio_model_manager(base_dir: Optional[Path | str] = None) -> Au
     """Return singleton AudioModelManager for the application."""
     global _default_audio_manager
     with _audio_manager_lock:
-        if _default_audio_manager is None or (
-            base_dir is not None and Path(base_dir).resolve() != _default_audio_manager.base_dir
-        ):
-            from backend.core.config import get_settings
-            dir_to_use = base_dir or get_settings().audio_model_dir
-            _default_audio_manager = AudioModelManager(base_dir=dir_to_use)
+        from backend.core.config import get_settings
+
+        target_dir = Path(base_dir or get_settings().audio_model_dir).resolve()
+        if _default_audio_manager is None or target_dir != _default_audio_manager.base_dir:
+            _default_audio_manager = AudioModelManager(base_dir=target_dir)
         return _default_audio_manager

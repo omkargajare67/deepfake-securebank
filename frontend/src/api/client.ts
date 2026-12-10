@@ -2,10 +2,12 @@ import type {
   APIEnvelope,
   AuditLogListData,
   AuthenticationReportData,
+  BehaviourEventPayload,
   DecisionData,
   DecisionHistoryData,
   HealthLiveness,
   HealthReadiness,
+  LivenessChallengeData,
   MediaAssetItem,
   MediaCapabilities,
   SessionHistoryData,
@@ -254,10 +256,31 @@ export const apiClient = {
       `/api/v1/media/${encodeURIComponent(assetId)}/analyze/audio`,
       { method: "POST", body: JSON.stringify({ allow_experimental: true }) }
     ),
-  runLivenessAnalysis: (assetId: string) =>
+  createLivenessChallenge: async (sessionId: string): Promise<LivenessChallengeData> => {
+    const res = await requestJson<APIEnvelope<LivenessChallengeData>>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/liveness-challenge`,
+      { method: "POST", body: JSON.stringify({}) }
+    );
+    if (!res.data) {
+      throw new ApiError("Liveness challenge response missing data.", 500, "EMPTY_RESPONSE");
+    }
+    return res.data;
+  },
+  runLivenessAnalysis: (assetId: string, challengeId?: string) =>
     requestJson<APIEnvelope<Record<string, unknown>>>(
       `/api/v1/media/${encodeURIComponent(assetId)}/analyze/liveness`,
-      { method: "POST", body: JSON.stringify({ allow_experimental: true }) }
+      {
+        method: "POST",
+        body: JSON.stringify({
+          allow_experimental: true,
+          ...(challengeId ? { challenge_id: challengeId } : {}),
+        }),
+      }
+    ),
+  recordBehaviourEvents: (sessionId: string, events: BehaviourEventPayload[]) =>
+    requestJson<APIEnvelope<{ session_id: string; accepted_count: number; ignored_count: number }>>(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/behaviour/events`,
+      { method: "POST", body: JSON.stringify({ events }) }
     ),
   runBehaviourAnalysis: (sessionId: string) =>
     requestJson<APIEnvelope<Record<string, unknown>>>(

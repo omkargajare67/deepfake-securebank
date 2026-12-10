@@ -36,17 +36,42 @@ class BehaviourSignalService:
 
         elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
+        if score is None:
+            risk_level = "INCONCLUSIVE"
+        elif score <= 0.20:
+            risk_level = "NORMAL"
+        elif score <= self.config.normal_threshold:
+            risk_level = "LOW_RISK"
+        elif score < self.config.anomalous_threshold:
+            risk_level = "ELEVATED_RISK"
+        else:
+            risk_level = "HIGH_RISK"
+
+        risk_indicators = [
+            {
+                "indicator": c.feature_name,
+                "value": c.value,
+                "contribution": c.contribution,
+                "explanation": c.explanation,
+            }
+            for c in contributions
+            if c.contribution > 0.0
+        ]
+
         return BehaviourAssessment(
             signal_status=signal_status,
             behaviour_score=score,
             features_used=[
                 "session_duration_seconds",
                 "mean_interval_seconds",
+                "median_interval_seconds",
                 "min_interval_seconds",
                 "max_burst_events",
                 "failure_ratio",
                 "media_upload_count",
                 "failed_media_count",
+                "focus_change_count",
+                "challenge_request_count",
             ],
             feature_explanations=[c.to_dict() for c in contributions],
             data_quality_status=quality_status,
@@ -59,4 +84,7 @@ class BehaviourSignalService:
             features_summary=features.to_dict(),
             notes=notes,
             execution_time_ms=elapsed_ms,
+            risk_level=risk_level,
+            risk_indicators=risk_indicators,
+            evidence_coverage=features.evidence_coverage,
         )

@@ -124,6 +124,14 @@ class LivenessAssessment:
     signals_summary: Optional[Dict[str, Any]] = None
     notes: List[str] = field(default_factory=list)
     execution_time_ms: float = 0.0
+    challenge_id: Optional[str] = None
+    challenge_type: Optional[str] = None
+    challenge_completed: Optional[bool] = None
+    presentation_attack_suspected: bool = False
+    presentation_attack_indicators: List[str] = field(default_factory=list)
+    model_loaded: bool = False
+    preprocessing_succeeded: bool = True
+    inference_completed: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)

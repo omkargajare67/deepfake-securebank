@@ -33,8 +33,29 @@ class LivenessAnalysisRequest(BaseModel):
         le=32,
         description="Number of video frames to sample uniformly.",
     )
+    challenge_id: Optional[uuid.UUID] = Field(
+        default=None,
+        description="Optional server-issued active liveness challenge ID bound to this session.",
+    )
 
     model_config = ConfigDict(extra="ignore")
+
+
+class LivenessChallengeData(BaseModel):
+    """Server-generated active liveness challenge bound to a verification session."""
+
+    challenge_id: uuid.UUID
+    session_id: uuid.UUID
+    challenge_type: str
+    instruction: str
+    expires_at: datetime
+    ttl_seconds: int = 300
+    is_experimental: bool = True
+
+
+class LivenessChallengeResponse(APIResponse[LivenessChallengeData]):
+    """API response envelope for active liveness challenge generation."""
+    pass
 
 
 class LivenessPredictionData(BaseModel):
@@ -68,6 +89,14 @@ class LivenessPredictionData(BaseModel):
     analysis_status: str = Field(description="Execution status: 'completed' or 'failed'")
     execution_time_ms: Optional[float] = Field(default=None, ge=0.0)
     created_at: datetime = Field(description="UTC timestamp of record creation")
+    challenge_id: Optional[str] = Field(default=None)
+    challenge_type: Optional[str] = Field(default=None)
+    challenge_completed: Optional[bool] = Field(default=None)
+    presentation_attack_suspected: bool = Field(default=False)
+    presentation_attack_indicators: List[str] = Field(default_factory=list)
+    model_loaded: bool = Field(default=False)
+    preprocessing_succeeded: bool = Field(default=True)
+    inference_completed: bool = Field(default=True)
     disclaimer: str = Field(default=LIVENESS_DISCLAIMER)
     error_code: Optional[str] = Field(default=None)
     error_detail: Optional[str] = Field(default=None)

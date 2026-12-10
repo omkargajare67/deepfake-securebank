@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from ai.liveness.challenge import verify_challenge_response
 from ai.liveness.face_quality import FaceQualityAnalyzer
 from ai.liveness.features import LivenessFeatureExtractor
 from ai.liveness.schemas import (
@@ -65,6 +66,8 @@ class FacialLivenessService:
         storage_root: Optional[Path | str] = None,
         allow_experimental: bool = True,
         is_synthetic_input: bool = False,
+        challenge_type: Optional[str] = None,
+        challenge_id: Optional[str] = None,
     ) -> LivenessAssessment:
         """Analyze a video file for facial liveness without retaining frames or face crops."""
         start_time = time.perf_counter()
@@ -129,7 +132,36 @@ class FacialLivenessService:
                 allow_experimental=allow_experimental,
             )
 
+            # 6. Structured Presentation-Attack Indicators
+            pa_indicators: list[str] = []
+            if quality_report.quality_status == FaceQualityStatus.OK:
+                if features.natural_variation < 0.006:
+                    pa_indicators.append("static_photo_or_frozen_frames")
+                if features.high_freq_texture_ratio > 0.35:
+                    pa_indicators.append("screen_moire_high_freq")
+                if features.luminance_flicker > 0.04:
+                    pa_indicators.append("display_luminance_flicker")
+                if features.motion_smoothness < 0.35 and features.natural_variation >= 0.006:
+                    pa_indicators.append("abrupt_replay_jump")
+            pa_suspected = bool(status == LivenessStatus.SPOOF or len(pa_indicators) > 0)
+
+            # 7. Active Liveness Challenge verification (when challenge_type is bound)
+            challenge_completed: Optional[bool] = None
+            if challenge_type:
+                challenge_completed, ch_reason, ch_metrics = verify_challenge_response(
+                    challenge_type=challenge_type,
+                    frames=frames,
+                    quality_report=quality_report,
+                )
+                notes.append(f"Active challenge ({challenge_type}): {ch_reason}")
+                if not challenge_completed and status == LivenessStatus.LIVE:
+                    status = LivenessStatus.INCONCLUSIVE
+                    notes.append(
+                        "Downgraded from LIVE to INCONCLUSIVE because active challenge response was incomplete."
+                    )
+
             elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            model_loaded = bool(method_version != LivenessScorer.EXPERIMENTAL_METHOD_VERSION)
 
             return LivenessAssessment(
                 liveness_status=status,
@@ -145,6 +177,14 @@ class FacialLivenessService:
                 signals_summary=features.to_dict(),
                 notes=notes,
                 execution_time_ms=elapsed_ms,
+                challenge_id=challenge_id,
+                challenge_type=challenge_type,
+                challenge_completed=challenge_completed,
+                presentation_attack_suspected=pa_suspected,
+                presentation_attack_indicators=pa_indicators,
+                model_loaded=model_loaded,
+                preprocessing_succeeded=True,
+                inference_completed=True,
             )
         finally:
             # Ensure frame buffers are released promptly from RAM

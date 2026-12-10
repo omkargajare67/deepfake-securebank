@@ -99,6 +99,32 @@ class BehaviourScorer:
             FeatureContribution("failed_media_count", features.failed_media_count, round(media_contrib, 4), media_exp)
         )
 
+        # 5. Excessive focus/interruption & repeated challenge/retry cautions (bounded; never standalone fraud proof)
+        if features.focus_change_count > 0:
+            if features.focus_change_count >= 10:
+                focus_contrib = 0.12
+                focus_exp = (
+                    f"Frequent focus/visibility switches ({features.focus_change_count}) observed; "
+                    "treated as a mild caution only (tab switching alone is not fraud)."
+                )
+            else:
+                focus_contrib = 0.0
+                focus_exp = f"Focus/visibility switches ({features.focus_change_count}) are within normal bounds."
+            contributions.append(
+                FeatureContribution("focus_change_count", features.focus_change_count, round(focus_contrib, 4), focus_exp)
+            )
+
+        if features.challenge_request_count > 0:
+            if features.challenge_request_count >= 4:
+                ch_contrib = 0.15
+                ch_exp = f"Repeated liveness challenge requests ({features.challenge_request_count}) observed."
+            else:
+                ch_contrib = 0.0
+                ch_exp = f"Liveness challenge request count ({features.challenge_request_count}) is within normal bounds."
+            contributions.append(
+                FeatureContribution("challenge_request_count", features.challenge_request_count, round(ch_contrib, 4), ch_exp)
+            )
+
         total_score = round(min(1.0, max(0.0, sum(c.contribution for c in contributions))), 4)
 
         if total_score >= self.config.anomalous_threshold:

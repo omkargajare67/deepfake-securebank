@@ -154,6 +154,39 @@ class MultimodalFusionEngine:
                     "One or more contributing modalities are uncalibrated/experimental; "
                     "aggregate indicator is NOT a calibrated real-world fraud probability."
                 )
+
+            # Explicit liveness contribution and modality disagreement notes
+            liv_inp = inputs.get(ModalityName.LIVENESS)
+            vid_inp = inputs.get(ModalityName.VIDEO)
+            aud_inp = inputs.get(ModalityName.AUDIO)
+            liv_status = (liv_inp.predicted_class or "").strip().upper() if liv_inp else ""
+            if liv_inp and liv_inp.present:
+                if liv_status in ("SPOOF", "SUSPECTED_SPOOF"):
+                    reasons.append("Facial liveness indicated suspected spoof; review required.")
+                elif liv_status == "INCONCLUSIVE":
+                    reasons.append("Facial liveness was inconclusive and excluded from aggregate scoring.")
+                elif liv_status == "LIVE":
+                    vid_sus = bool(vid_inp and (vid_inp.predicted_class or "").lower() in ("manipulated", "fake"))
+                    aud_sus = bool(aud_inp and (aud_inp.predicted_class or "").lower() in ("spoof", "fake"))
+                    if vid_sus or aud_sus:
+                        reasons.append(
+                            "Modality disagreement: liveness passed (experimental) while video/audio indicated manipulation."
+                        )
+
+            beh_inp = inputs.get(ModalityName.BEHAVIOUR)
+            beh_status = (beh_inp.predicted_class or "").strip().upper() if beh_inp else ""
+            if beh_inp and beh_inp.present:
+                if beh_status in ("ANOMALOUS", "HIGH_RISK", "ELEVATED_RISK"):
+                    reasons.append("Behavioural analysis indicated elevated/anomalous session risk.")
+                elif beh_status == "INCONCLUSIVE":
+                    reasons.append("Behavioural analysis was inconclusive and excluded from aggregate scoring.")
+                elif beh_status == "NORMAL":
+                    vid_sus = bool(vid_inp and (vid_inp.predicted_class or "").lower() in ("manipulated", "fake"))
+                    aud_sus = bool(aud_inp and (aud_inp.predicted_class or "").lower() in ("spoof", "fake"))
+                    if vid_sus or aud_sus:
+                        reasons.append(
+                            "Modality disagreement: behaviour appeared normal while video/audio indicated manipulation."
+                        )
         else:
             fusion_status = abstain_status
             signal_band = FusionSignalBand.INCONCLUSIVE

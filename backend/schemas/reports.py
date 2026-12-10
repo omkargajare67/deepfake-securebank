@@ -154,6 +154,14 @@ class SessionAnalysisSummary(BaseModel):
     model_loaded: Optional[bool] = None
     preprocessing_succeeded: Optional[bool] = None
     inference_completed: Optional[bool] = None
+    face_detected: Optional[bool] = None
+    quality_status: Optional[str] = None
+    challenge_type: Optional[str] = None
+    challenge_completed: Optional[bool] = None
+    presentation_attack_suspected: Optional[bool] = None
+    risk_level: Optional[str] = None
+    evidence_coverage: Optional[float] = None
+    events_analyzed: Optional[int] = None
     created_at: datetime
 
 

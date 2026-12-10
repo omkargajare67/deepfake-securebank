@@ -474,6 +474,14 @@ class ReportsAndHistoryService:
                     model_loaded=details.get("model_loaded"),
                     preprocessing_succeeded=details.get("preprocessing_succeeded"),
                     inference_completed=details.get("inference_completed"),
+                    face_detected=details.get("face_detected"),
+                    quality_status=details.get("quality_status"),
+                    challenge_type=details.get("challenge_type"),
+                    challenge_completed=details.get("challenge_completed"),
+                    presentation_attack_suspected=details.get("presentation_attack_suspected"),
+                    risk_level=details.get("risk_level"),
+                    evidence_coverage=details.get("evidence_coverage"),
+                    events_analyzed=details.get("events_analyzed"),
                     created_at=row.created_at,
                 )
             )
@@ -733,6 +741,28 @@ class ReportsAndHistoryService:
                 notes.append("Experimental modality output; not calibrated for standalone decisions.")
             if not completed_exists:
                 notes.append(f"Latest status is '{latest.status.value}'; no completed evidence.")
+            if atype == AnalysisType.LIVENESS:
+                notes.append(
+                    f"Face detected: {details.get('face_detected', False)} | "
+                    f"Quality: {details.get('quality_status', 'unknown')}"
+                )
+                if details.get("challenge_type"):
+                    notes.append(
+                        f"Challenge ({details.get('challenge_type')}): "
+                        f"{'completed' if details.get('challenge_completed') else 'incomplete'}"
+                    )
+                if details.get("presentation_attack_suspected"):
+                    notes.append("Presentation attack suspected based on experimental PAD cues.")
+            if atype == AnalysisType.BEHAVIOUR:
+                notes.append(
+                    f"Risk level: {details.get('risk_level', latest.predicted_class or 'INCONCLUSIVE')} | "
+                    f"Events analyzed: {details.get('events_analyzed', 0)} | "
+                    f"Coverage: {details.get('evidence_coverage', 0.0)}"
+                )
+                indicators = details.get("risk_indicators") or []
+                if indicators:
+                    names = ", ".join(str(ind.get("indicator")) for ind in indicators[:5])
+                    notes.append(f"Active behavioural indicators: {names}")
 
             evidence_by_modality[atype.value] = ModalityEvidenceSummary(
                 modality=atype.value,

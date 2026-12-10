@@ -172,6 +172,13 @@ export function SessionReportPage() {
                   <div>
                     Calibration: {m.is_calibrated ? "Calibrated" : "Experimental / Uncalibrated"}
                   </div>
+                  {m.notes && m.notes.length > 0 && (
+                    <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.1rem", fontSize: "0.82rem" }}>
+                      {m.notes.map((n, idx) => (
+                        <li key={idx}>{n}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             ))}

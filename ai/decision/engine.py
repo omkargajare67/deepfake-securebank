@@ -16,7 +16,15 @@ from ai.decision.schemas import (
 )
 from ai.decision.validator import EvidenceValidator
 
-_ELEVATED_CLASSES = {"elevated_risk_signal", "manipulated", "spoof", "anomalous"}
+_ELEVATED_CLASSES = {
+    "elevated_risk_signal",
+    "manipulated",
+    "spoof",
+    "suspected_spoof",
+    "anomalous",
+    "elevated_risk",
+    "high_risk",
+}
 
 
 class AuthenticationDecisionEngine:
@@ -177,6 +185,87 @@ class AuthenticationDecisionEngine:
                     "Abstaining from automated authentication decision; manual human review recommended."
                 )
 
+        liveness_item = modality_items.get("liveness")
+        liveness_vr = next((vr for vr in validation_results if vr.analysis_type == "liveness"), None)
+        liveness_pred = (liveness_item.predicted_class or "").strip().upper() if liveness_item else ""
+        liveness_is_spoof = bool(liveness_item and liveness_pred in ("SPOOF", "SUSPECTED_SPOOF"))
+        liveness_is_inconclusive = bool(
+            liveness_item and liveness_item.status == "completed" and liveness_pred == "INCONCLUSIVE"
+        )
+        liveness_is_failed = bool(liveness_item and liveness_item.status == "failed")
+        liveness_is_missing = liveness_item is None
+
+        if liveness_is_spoof:
+            if "LIVENESS_SPOOF_SUSPECTED" not in reason_codes:
+                reason_codes.append("LIVENESS_SPOOF_SUSPECTED")
+            decision_reasons.append(
+                "Facial liveness indicated suspected presentation attack / spoof; authentication cannot be approved."
+            )
+            if decision_status == DecisionStatus.APPROVED:
+                decision_status = DecisionStatus.REVIEW_REQUIRED
+                safe_next_action = SafeNextAction.MANUAL_HUMAN_REVIEW
+        elif liveness_is_inconclusive:
+            if "LIVENESS_INCONCLUSIVE" not in reason_codes:
+                reason_codes.append("LIVENESS_INCONCLUSIVE")
+            decision_reasons.append(
+                "Facial liveness was inconclusive; not treated as LIVE. Additional verification or human review required."
+            )
+            if decision_status == DecisionStatus.APPROVED:
+                decision_status = DecisionStatus.REVIEW_REQUIRED
+                safe_next_action = SafeNextAction.MANUAL_HUMAN_REVIEW
+        elif liveness_is_failed:
+            if "LIVENESS_FAILED" not in reason_codes:
+                reason_codes.append("LIVENESS_FAILED")
+            decision_reasons.append(
+                "Facial liveness analysis failed; failure is never treated as LIVE."
+            )
+            if decision_status == DecisionStatus.APPROVED:
+                decision_status = DecisionStatus.REVIEW_REQUIRED
+                safe_next_action = SafeNextAction.MANUAL_HUMAN_REVIEW
+        elif liveness_is_missing:
+            if "LIVENESS_MISSING" not in reason_codes:
+                reason_codes.append("LIVENESS_MISSING")
+        elif liveness_pred == "LIVE":
+            vid_item = modality_items.get("video")
+            aud_item = modality_items.get("audio")
+            vid_sus = bool(
+                vid_item
+                and vid_item.status == "completed"
+                and ((vid_item.predicted_class or "").lower() in ("manipulated", "fake") or (vid_item.raw_score or 0.0) >= 0.50)
+            )
+            aud_sus = bool(
+                aud_item
+                and aud_item.status == "completed"
+                and ((aud_item.predicted_class or "").lower() in ("spoof", "fake") or (aud_item.raw_score or 0.0) >= 0.50)
+            )
+            if vid_sus or aud_sus:
+                if "MODALITY_DISAGREEMENT_LIVENESS_VS_AV" not in reason_codes:
+                    reason_codes.append("MODALITY_DISAGREEMENT_LIVENESS_VS_AV")
+                decision_reasons.append(
+                    "Liveness passed (experimental), but suspicious video or audio evidence was detected; "
+                    "disagreement preserved and liveness does not override deepfake signals."
+                )
+
+        liveness_contribution = {
+            "present": liveness_item is not None,
+            "status": liveness_pred or None,
+            "execution_status": liveness_item.status if liveness_item else "missing",
+            "included_in_policy": bool(liveness_vr.included) if liveness_vr else False,
+            "availability": liveness_vr.availability if liveness_vr else "missing",
+            "is_experimental": bool(liveness_item.is_experimental) if liveness_item else True,
+            "impact": (
+                "Suspected spoof forced security review and blocked approval."
+                if liveness_is_spoof
+                else "Inconclusive liveness prevented treating user as LIVE."
+                if liveness_is_inconclusive
+                else "Failed liveness recorded; never treated as LIVE."
+                if liveness_is_failed
+                else "No liveness evidence present."
+                if liveness_is_missing
+                else "Recorded as experimental LIVE input; cannot independently approve."
+            ),
+        }
+
         # Compute advisory AI probability score and threshold verdict from fusion or modality scores
         mod_scores = [
             float(modality_items[m].raw_score)
@@ -194,9 +283,16 @@ class AuthenticationDecisionEngine:
             # neither dilutes a clear deepfake below threshold nor saturates at 100%
             if max_av_fake is not None and max_av_fake >= self.policy.reject_risk_threshold:
                 fusion_score = max(fusion_score, 0.35 * fusion_score + 0.65 * max_av_fake)
+            if liveness_is_spoof:
+                fusion_score = max(fusion_score, self.policy.reject_risk_threshold)
             ai_fake_probability = round(max(0.15, min(0.85, fusion_score)), 4)
         elif mod_scores:
-            ai_fake_probability = round(max(0.15, min(0.85, sum(mod_scores) / len(mod_scores))), 4)
+            base_score = sum(mod_scores) / len(mod_scores)
+            if liveness_is_spoof:
+                base_score = max(base_score, self.policy.reject_risk_threshold)
+            ai_fake_probability = round(max(0.15, min(0.85, base_score)), 4)
+        elif liveness_is_spoof:
+            ai_fake_probability = self.policy.reject_risk_threshold
 
         ai_real_probability: Optional[float] = (
             round(1.0 - ai_fake_probability, 4) if ai_fake_probability is not None else None
@@ -215,12 +311,91 @@ class AuthenticationDecisionEngine:
             "fake_min_fake_probability": self.policy.reject_risk_threshold,
         }
 
+        behaviour_item = modality_items.get("behaviour")
+        behaviour_vr = next((vr for vr in validation_results if vr.analysis_type == "behaviour"), None)
+        behaviour_pred = (behaviour_item.predicted_class or "").strip().upper() if behaviour_item else ""
+        behaviour_is_elevated = bool(
+            behaviour_item and behaviour_pred in ("ANOMALOUS", "ELEVATED_RISK", "HIGH_RISK")
+        )
+        behaviour_is_inconclusive = bool(
+            behaviour_item and behaviour_item.status == "completed" and behaviour_pred == "INCONCLUSIVE"
+        )
+        behaviour_is_failed = bool(behaviour_item and behaviour_item.status == "failed")
+        behaviour_is_missing = behaviour_item is None
+
+        if behaviour_is_elevated:
+            if "BEHAVIOUR_RISK_ELEVATED" not in reason_codes:
+                reason_codes.append("BEHAVIOUR_RISK_ELEVATED")
+            decision_reasons.append(
+                "Behavioural analysis indicated elevated/anomalous session risk; manual review or step-up recommended."
+            )
+            if decision_status == DecisionStatus.APPROVED:
+                decision_status = DecisionStatus.REVIEW_REQUIRED
+                safe_next_action = SafeNextAction.MANUAL_HUMAN_REVIEW
+        elif behaviour_is_inconclusive:
+            if "BEHAVIOUR_INCONCLUSIVE" not in reason_codes:
+                reason_codes.append("BEHAVIOUR_INCONCLUSIVE")
+            decision_reasons.append(
+                "Behavioural analysis was inconclusive; not treated as NORMAL."
+            )
+        elif behaviour_is_failed:
+            if "BEHAVIOUR_FAILED" not in reason_codes:
+                reason_codes.append("BEHAVIOUR_FAILED")
+            decision_reasons.append(
+                "Behavioural analysis failed; failure is never treated as NORMAL."
+            )
+        elif behaviour_is_missing:
+            if "BEHAVIOUR_MISSING" not in reason_codes:
+                reason_codes.append("BEHAVIOUR_MISSING")
+        elif behaviour_pred in ("NORMAL", "LOW_RISK"):
+            vid_item = modality_items.get("video")
+            aud_item = modality_items.get("audio")
+            vid_sus = bool(
+                vid_item
+                and vid_item.status == "completed"
+                and ((vid_item.predicted_class or "").lower() in ("manipulated", "fake") or (vid_item.raw_score or 0.0) >= 0.50)
+            )
+            aud_sus = bool(
+                aud_item
+                and aud_item.status == "completed"
+                and ((aud_item.predicted_class or "").lower() in ("spoof", "fake") or (aud_item.raw_score or 0.0) >= 0.50)
+            )
+            if vid_sus or aud_sus:
+                if "MODALITY_DISAGREEMENT_BEHAVIOUR_VS_AV" not in reason_codes:
+                    reason_codes.append("MODALITY_DISAGREEMENT_BEHAVIOUR_VS_AV")
+                decision_reasons.append(
+                    "Behaviour appeared normal (experimental), but suspicious video or audio evidence was detected; "
+                    "disagreement preserved and behaviour does not override deepfake signals."
+                )
+
+        behaviour_contribution = {
+            "present": behaviour_item is not None,
+            "status": behaviour_pred or None,
+            "execution_status": behaviour_item.status if behaviour_item else "missing",
+            "included_in_policy": bool(behaviour_vr.included) if behaviour_vr else False,
+            "availability": behaviour_vr.availability if behaviour_vr else "missing",
+            "is_experimental": bool(behaviour_item.is_experimental) if behaviour_item else True,
+            "impact": (
+                "Elevated/anomalous behavioural risk flagged for review."
+                if behaviour_is_elevated
+                else "Inconclusive behavioural evidence; never treated as NORMAL."
+                if behaviour_is_inconclusive
+                else "Failed behavioural analysis recorded; never treated as NORMAL."
+                if behaviour_is_failed
+                else "No behavioural evidence present."
+                if behaviour_is_missing
+                else "Recorded as experimental NORMAL input; cannot independently approve."
+            ),
+        }
+
         evidence_summary = {
             "trusted_modalities_count": trusted_count,
             "total_tracked_modalities": len(tracked_modalities),
             "trusted_coverage_ratio": coverage_ratio,
             "fusion_included": fusion_vr.included,
             "any_evidence_present": any_present,
+            "liveness_contribution": liveness_contribution,
+            "behaviour_contribution": behaviour_contribution,
         }
 
         return AuthenticationDecisionAssessment(

@@ -41,6 +41,7 @@ class ModelArtifactInfo:
     checksum_sha256: str
     saved_at_utc: Optional[str] = None
     config: Optional[Dict[str, Any]] = None
+    lifecycle_status: str = "EXPERIMENTAL"
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -317,9 +318,10 @@ def get_default_model_manager(base_dir: Optional[Path | str] = None) -> ModelMan
     """Returns singleton ModelManager for the application."""
     global _default_manager
     with _manager_lock:
-        if _default_manager is None or (base_dir and Path(base_dir).resolve() != _default_manager.base_dir):
-            from backend.core.config import get_settings
-            dir_to_use = base_dir or get_settings().video_model_dir
-            _default_manager = ModelManager(base_dir=dir_to_use)
+        from backend.core.config import get_settings
+
+        target_dir = Path(base_dir or get_settings().video_model_dir).resolve()
+        if _default_manager is None or target_dir != _default_manager.base_dir:
+            _default_manager = ModelManager(base_dir=target_dir)
         return _default_manager
 
